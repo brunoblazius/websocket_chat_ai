@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebSocket Chat</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        #chat {
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        #messages {
+            height: 400px;
+            overflow-y: auto;
+            border: 1px solid #eee;
+            padding: 15px;
+            margin-bottom: 15px;
+            background: #fafafa;
+            border-radius: 4px;
+        }
+        .message {
+            margin: 10px 0;
+            padding: 10px;
+            background: #e3f2fd;
+            border-radius: 4px;
+            border-left: 3px solid #2196f3;
+        }
+        .sender {
+            font-weight: bold;
+            color: #1976d2;
+            margin-bottom: 5px;
+        }
+        .timestamp {
+            font-size: 0.8em;
+            color: #666;
+        }
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        input {
+            flex: 1;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        button {
+            padding: 10px 20px;
+            background: #2196f3;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        button:hover {
+            background: #1976d2;
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .status {
+            padding: 10px;
+            border-radius: 4px;
+            margin-bottom: 15px;
+            text-align: center;
+            font-weight: bold;
+        }
+        .connected {
+            background: #c8e6c9;
+            color: #2e7d32;
+        }
+        .disconnected {
+            background: #ffcdd2;
+            color: #c62828;
+        }
+    </style>
+</head>
+<body>
+    <div id="chat">
+        <h1>WebSocket Chat</h1>
+
+        <div id="status" class="status disconnected">Desconectado</div>
+
+        <div class="input-group">
+            <input type="text" id="sender" placeholder="Seu nome" value="Usuário">
+        </div>
+
+        <div id="messages"></div>
+
+        <div class="input-group">
+            <input type="text" id="messageInput" placeholder="Digite sua mensagem...">
+            <button onclick="sendMessage()" id="sendBtn" disabled>Enviar</button>
+        </div>
+
+        <div class="input-group">
+            <button onclick="connect()">Conectar</button>
+            <button onclick="disconnect()">Desconectar</button>
+            <button onclick="loadHistory()">Carregar Histórico</button>
+        </div>
+    </div>
+
+    <script>
+        let ws = null;
+        const messagesDiv = document.getElementById('messages');
+        const messageInput = document.getElementById('messageInput');
+        const senderInput = document.getElementById('sender');
+        const sendBtn = document.getElementById('sendBtn');
+        const statusDiv = document.getElementById('status');
+
+        function connect() {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                alert('Já está conectado!');
+                return;
+            }
+
+            ws = new WebSocket('ws://localhost:3000/ws');
+
+            ws.onopen = () => {
+                console.log('Conectado ao WebSocket');
+                statusDiv.textContent = 'Conectado';
+                statusDiv.className = 'status connected';
+                sendBtn.disabled = false;
+            };
+
+            ws.onmessage = (event) => {
+                const message = JSON.parse(event.data);
+                displayMessage(message);
+            };
+
+            ws.onerror = (error) => {
+                console.error('Erro no WebSocket:', error);
+            };
+
+            ws.onclose = () => {
+                console.log('Desconectado do WebSocket');
+                statusDiv.textContent = 'Desconectado';
+                statusDiv.className = 'status disconnected';
+                sendBtn.disabled = true;
+            };
+        }
+
+        function disconnect() {
+            if (ws) {
+                ws.close();
+                ws = null;
+            }
+        }
+
+        function sendMessage() {
+            const sender = senderInput.value.trim();
+            const content = messageInput.value.trim();
+
+            if (!sender || !content) {
+                alert('Preencha o nome e a mensagem!');
+                return;
+            }
+
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                alert('Não está conectado!');
+                return;
+            }
+
+            const message = {
+                sender: sender,
+                content: content
+            };
+
+            ws.send(JSON.stringify(message));
+            messageInput.value = '';
+        }
+
+        function displayMessage(message) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message';
+
+            const timestamp = new Date(message.timestamp).toLocaleString('pt-BR');
+
+            messageDiv.innerHTML = `
+                <div class="sender">${message.sender}</div>
+                <div>${message.content}</div>
+                <div class="timestamp">${timestamp}</div>
+            `;
+
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        async function loadHistory() {
+            try {
+                const response = await fetch('http://localhost:3000/history');
+                const history = await response.json();
+
+                messagesDiv.innerHTML = '';
+
+                if (history && history.length > 0) {
+                    history.forEach(message => displayMessage(message));
+                } else {
+                    messagesDiv.innerHTML = '<p style="text-align:center; color:#666;">Nenhuma mensagem no histórico</p>';
+                }
+            } catch (error) {
+                console.error('Erro ao carregar histórico:', error);
+                alert('Erro ao carregar histórico!');
+            }
+        }
+
+        messageInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+
+        // Auto-conectar ao carregar a página
+        window.onload = () => {
+            connect();
+        };
+    </script>
+</body>
+</html>

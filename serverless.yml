@@ -1,0 +1,16 @@
+service: chat-websocket-service
+frameworkVersion: "3"
+
+provider:
+  name: aws
+  runtime: go1.x
+  region: sa-east-1
+  environment:
+    LOG_LEVEL: info
+
+functions:
+  websocketHandler:
+    handler: bin/service
+    events:
+      - websocket:
+          route: $default
